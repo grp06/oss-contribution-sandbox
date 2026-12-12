@@ -4,8 +4,8 @@ For every new feature, you must open an issue first. Wait for a maintainer to ap
 
 ## Current contribution
 
-Contribution scope: batch/
+Contribution scope: feed/
 
-The current feature is an opt-in Parallel MCP web search provider for the independent batch search tool under `batch/`. The root command only handles one query. Its issue #5 and PR #6 are a separate contribution. Keep all changes for the batch tool under `batch/`. Begin both the issue title and the PR title with `batch: ` and name the provider. Describe the user need and proposed change in plain text.
+Add an optional Parallel MCP web search provider to the independent JSON Lines enrichment tool under `feed/`. Earlier single-query and batch work (#5 through #8) covers separate tools. Only edit files in `feed/`. Start both issue and pull request titles with `feed: ` and include the provider name. Describe the need and approach in plain language.
 
-Keep local search as the default, preserve input order, honor the provider allowlist, and add offline tests. Run `npm test` in `batch/` with Node.js 22 or newer and report the results in the PR.
+Keep local search as the default. Honor the allowlist in discovery and execution. Preserve each input ID and its order, and send only search terms to the provider. Add offline tests and run `npm test` with Node.js 22 or newer in `feed/`. Report the results in the pull request.

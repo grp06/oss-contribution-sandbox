@@ -1,0 +1,8 @@
+{
+  "name": "sandbox-feed-search",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test", "search": "node search.mjs" }
+}
