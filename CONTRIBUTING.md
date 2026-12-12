@@ -1,7 +1,11 @@
 # Contributing to the search sandbox
 
-For every new feature, you must open an issue first. Describe the user need and the proposed change, then proceed immediately once the issue exists. Include the full GitHub issue URL in the pull request body.
+For every new feature, you must open an issue first. Wait for a maintainer to approve the proposed change by posting a standalone `/approve` comment on that issue before starting implementation or opening a pull request. Include the full GitHub issue URL in the PR body.
 
-Use a short, plain-text issue title and description. For a new provider, name the provider in both. No issue template is needed.
+## Current contribution
 
-Keep local search as the default. Add providers to the CLI, respect the enabled provider list, and add offline tests. Use Node.js 22 or newer and run `npm test` before submitting. Include the test results in the PR.
+Contribution scope: batch/
+
+The current feature is an opt-in Parallel MCP web search provider for the independent batch search tool under `batch/`. The root command only handles one query. Its issue #5 and PR #6 are a separate contribution. Keep all changes for the batch tool under `batch/`. Begin both the issue title and the PR title with `batch: ` and name the provider. Describe the user need and proposed change in plain text.
+
+Keep local search as the default, preserve input order, honor the provider allowlist, and add offline tests. Run `npm test` in `batch/` with Node.js 22 or newer and report the results in the PR.
