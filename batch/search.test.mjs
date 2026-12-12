@@ -22,3 +22,16 @@ test('empty batches and blank queries are rejected', async () => {
   await assert.rejects(batch([], {}), /Missing query/);
   await assert.rejects(batch(['node', ' '], {}), /Missing query/);
 });
+
+test('parallel is discoverable without setup and obeys the execution allowlist', async () => {
+  const offline = () => assert.fail('listing and local execution must not use the network');
+  assert.deepEqual(await batch(['--list'], {}, offline), ['local', 'parallel']);
+  assert.deepEqual(await batch(['--list'], { SEARCH_PROVIDERS: ' parallel ' }, offline), ['parallel']);
+  await assert.rejects(batch(['--provider', 'parallel', 'node'], { SEARCH_PROVIDERS: 'local' }, offline),
+    /Provider unavailable/);
+  await assert.rejects(batch(['node'], { SEARCH_PROVIDERS: 'parallel' }, offline), /Provider unavailable/);
+  assert.deepEqual(await batch(['site:nodejs.org'], {}, offline), [
+    { query: 'site:nodejs.org', results: [{ title: 'Node streams', url: 'https://nodejs.org/api/stream.html' }] }
+  ]);
+  await assert.rejects(batch(['node site:nodejs.org/api'], {}, offline), /bare domain/);
+});
