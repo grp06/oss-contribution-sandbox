@@ -93,3 +93,47 @@ test('parallel times out', async () => {
   );
   await assert.rejects(collect(['--provider', 'parallel', '--timeout', '0'], [], {}), /--timeout/);
 });
+
+test('parallel returns the matching reply from a stream that stays open', { timeout: 5000 }, async () => {
+  const reply = JSON.stringify({ jsonrpc: '2.0', id: 1, result: { structuredContent: { results: [{ url: 'https://example.com/é', title: 'Café' }] } } });
+  const text = [
+    ': keep-alive\r\n\r\n',
+    'event: message\r\ndata: {"jsonrpc":"2.0","method":"notifications/progress","params":{}}\r\n\r\n',
+    'event: message\ndata: {"jsonrpc":"2.0","id":7,"result":{}}\n\n',
+    `event: message\ndata: ${reply}\n\n`
+  ].join('');
+  const bytes = new TextEncoder().encode(text);
+  const chunks = [];
+  for (let i = 0; i < bytes.length; i += 5) chunks.push(bytes.slice(i, i + 5));
+  let cancelled = false;
+  const body = new ReadableStream({
+    pull(controller) {
+      if (chunks.length) controller.enqueue(chunks.shift());
+      else return new Promise(() => {});
+    },
+    cancel() { cancelled = true; }
+  });
+  const fetch = async () => new Response(body, { headers: { 'content-type': 'text/event-stream' } });
+  const rows = await collect(['--provider', 'parallel'], ['{"id":"a","query":"x"}'], {}, { fetch });
+  assert.deepEqual(rows, [{ id: 'a', results: [{ title: 'Café', url: 'https://example.com/é' }] }]);
+  assert.equal(cancelled, true);
+});
+
+test('parallel cancels the body of an HTTP error and times out a silent open stream', { timeout: 5000 }, async () => {
+  let cancelled = false;
+  const errorBody = new ReadableStream({ pull: () => new Promise(() => {}), cancel() { cancelled = true; } });
+  const failing = async () => new Response(errorBody, { status: 502 });
+  await assert.rejects(collect(['--provider', 'parallel'], ['{"id":"a","query":"x"}'], {}, { fetch: failing }), /HTTP 502/);
+  assert.equal(cancelled, true);
+
+  const silent = async (url, { signal }) => new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('event: message\ndata: {"jsonrpc":"2.0","method":"notifications/progress"}\n\n'));
+      signal.addEventListener('abort', () => controller.error(signal.reason));
+    }
+  }), { headers: { 'content-type': 'text/event-stream' } });
+  await assert.rejects(
+    collect(['--provider', 'parallel', '--timeout', '20'], ['{"id":"a","query":"x"}'], {}, { fetch: silent }),
+    /timed out after 20 ms/
+  );
+});

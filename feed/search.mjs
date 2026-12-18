@@ -10,22 +10,40 @@ const pages = [
 export const PARALLEL_URL = 'https://mcp.parallel.ai/mcp';
 export const USER_AGENT = 'oss-contribution-sandbox-feed/1.0 (+https://github.com/grp06/oss-contribution-sandbox)';
 
-function readSse(text, id) {
-  for (const event of text.split(/\r?\n\r?\n/)) {
-    const data = event.split(/\r?\n/)
-      .filter(line => line.startsWith('data:'))
-      .map(line => line.slice(5).replace(/^ /, ''))
-      .join('\n');
-    if (!data) continue;
-    const message = JSON.parse(data);
-    if (message.id === id) return message;
+function parseEvent(event) {
+  const data = event.split(/\r?\n/)
+    .filter(line => line.startsWith('data:'))
+    .map(line => line.slice(5).replace(/^ /, ''))
+    .join('\n');
+  return data ? JSON.parse(data) : undefined;
+}
+
+// The server may keep the stream open after replying, so stop at the matching
+// reply instead of waiting for the body to end.
+async function readSse(body, id) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done });
+      const events = buffer.split(/\r?\n\r?\n/);
+      buffer = done ? '' : events.pop();
+      for (const event of events) {
+        const message = parseEvent(event);
+        if (message?.id === id) return message;
+      }
+      if (done) throw new SyntaxError('no reply in event stream');
+    }
+  } finally {
+    reader.cancel().catch(() => {});
   }
-  throw new Error('no reply in event stream');
 }
 
 export async function parallelSearch(query, { fetch = globalThis.fetch, timeoutMs = 30000 } = {}) {
   const id = 1;
-  let response, text;
+  let response, message, data;
   try {
     response = await fetch(PARALLEL_URL, {
       method: 'POST',
@@ -42,18 +60,17 @@ export async function parallelSearch(query, { fetch = globalThis.fetch, timeoutM
       }),
       signal: AbortSignal.timeout(timeoutMs)
     });
-    text = await response.text();
+    if (!response.ok) {
+      response.body?.cancel().catch(() => {});
+      throw new Error(`Parallel search failed with HTTP ${response.status}`);
+    }
+    const type = response.headers.get('content-type') ?? '';
+    message = type.includes('text/event-stream') ? await readSse(response.body, id) : JSON.parse(await response.text());
   } catch (error) {
     if (error?.name === 'TimeoutError') throw new Error(`Parallel search timed out after ${timeoutMs} ms`);
+    if (error instanceof SyntaxError) throw new Error(`Parallel search returned an invalid response: ${error.message}`);
+    if (response && !response.ok) throw error;
     throw new Error(`Parallel search request failed: ${error?.message ?? error}`);
-  }
-  if (!response.ok) throw new Error(`Parallel search failed with HTTP ${response.status}`);
-  let message, data;
-  try {
-    const type = response.headers.get('content-type') ?? '';
-    message = type.includes('text/event-stream') ? readSse(text, id) : JSON.parse(text);
-  } catch (error) {
-    throw new Error(`Parallel search returned an invalid response: ${error.message}`);
   }
   if (message.error) throw new Error(`Parallel search error: ${message.error.message}`);
   const result = message.result;
